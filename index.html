@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Διαλογέας Ανακύκλωσης — Teachable Machine ↔ micro:bit (USB)</title>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+  <style>
+    :root {
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --success: #16a34a;
+      --warning: #d97706;
+      --danger: #dc2626;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: #cbd5e1;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 20px;
+    }
+    .container {
+      max-width: 980px;
+      margin: 0 auto;
+    }
+    header {
+      text-align: center;
+      margin-bottom: 20px;
+    }
+    header h1 {
+      margin: 0 0 6px;
+      font-size: 1.55rem;
+    }
+    header p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+    }
+    @media (max-width: 780px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
+    }
+    .card h2 {
+      margin: 0 0 14px;
+      font-size: 1.08rem;
+      border-bottom: 1px solid #e2e8f0;
+      padding-bottom: 8px;
+    }
+    label {
+      display: block;
+      font-size: 0.88rem;
+      font-weight: 600;
+      margin: 10px 0 4px;
+      color: #334155;
+    }
+    input[type="text"], input[type="number"], select {
+      width: 100%;
+      padding: 9px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.93rem;
+      background: #fff;
+    }
+    .row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .row > * { flex: 1; }
+    button {
+      padding: 10px 14px;
+      border: none;
+      border-radius: 8px;
+      font-size: 0.93rem;
+      font-weight: 600;
+      cursor: pointer;
+      color: #fff;
+      background: var(--primary);
+      transition: background 0.15s;
+    }
+    button:hover:not(:disabled) { background: var(--primary-hover); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.secondary { background: #475569; }
+    button.secondary:hover:not(:disabled) { background: #334155; }
+    button.success { background: var(--success); }
+    button.success:hover:not(:disabled) { background: #15803d; }
+    button.danger { background: var(--danger); }
+    button.danger:hover:not(:disabled) { background: #b91c1c; }
+    .badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      background: #e2e8f0;
+      color: #334155;
+      margin-top: 8px;
+    }
+    .badge.ok { background: #dcfce7; color: #166534; }
+    .badge.warn { background: #fef3c7; color: #92400e; }
+    .badge.err { background: #fee2e2; color: #991b1b; }
+    .camera-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin-top: 10px;
+    }
+    canvas#previewCanvas {
+      width: 280px;
+      height: 280px;
+      border-radius: 10px;
+      border: 2px solid var(--border);
+      background: #0f172a;
+      object-fit: cover;
+    }
+    video#rawVideo { display: none; }
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 10px;
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+    .checkbox-row input { width: auto; }
+    .bars { margin-top: 14px; }
+    .bar-item { margin-bottom: 10px; }
+    .bar-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.88rem;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+    .bar-track {
+      height: 12px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--primary);
+      transition: width 0.1s linear;
+    }
+    .bar-fill.active { background: var(--success); }
+    .status-panel {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      font-size: 0.9rem;
+      text-align: center;
+      font-weight: 600;
+    }
+    .log-box {
+      margin-top: 12px;
+      height: 120px;
+      overflow-y: auto;
+      background: #0f172a;
+      color: #e2e8f0;
+      font-family: Consolas, monospace;
+      font-size: 0.82rem;
+      padding: 10px;
+      border-radius: 8px;
+      line-height: 1.45;
+    }
+    .manual-row {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px dashed var(--border);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Έξυπνος Διαλογέας Ανακύκλωσης (WebSerial Bridge)</h1>
+      <p>Google Teachable Machine ↔ BBC micro:bit V2 μέσω καλωδίου USB (Chrome / Edge)</p>
+    </header>
+
+    <div class="grid">
+      <!-- Αριστερή στήλη: Ρυθμίσεις & Συνδέσεις -->
+      <div class="card">
+        <h2>1. Σύνδεση micro:bit (USB)</h2>
+        <div class="row">
+          <button id="connectBtn">Σύνδεση micro:bit (USB)</button>
+          <button id="disconnectBtn" class="danger" disabled>Αποσύνδεση</button>
+        </div>
+        <div>
+          <span id="serialBadge" class="badge">Μη συνδεδεμένο</span>
+        </div>
+
+        <div class="manual-row">
+          <label for="manualCmd">Γρήγορο τεστ εντολής (προαιρετικό):</label>
+          <div class="row">
+            <input type="text" id="manualCmd" placeholder="π.χ. Paper ή Plastic" />
+            <button id="manualSendBtn" class="secondary" style="flex:0 0 auto;" disabled>Αποστολή</button>
+          </div>
+        </div>
+
+        <h2 style="margin-top: 22px;">2. Μοντέλο AI & Κάμερα</h2>
+
+        <label for="modelUrl">URL μοντέλου Teachable Machine:</label>
+        <input type="text" id="modelUrl" placeholder="https://teachablemachine.withgoogle.com/models/XXXXXXX/" />
+
+        <label for="cameraSelect">Επιλογή κάμερας (Logitech C270):</label>
+        <div class="row">
+          <select id="cameraSelect">
+            <option value="">Προεπιλεγμένη κάμερα (πάτα «Εντοπισμός»)</option>
+          </select>
+          <button id="refreshCamBtn" class="secondary" style="flex:0 0 auto;">Εντοπισμός</button>
+        </div>
+
+        <div class="checkbox-row">
+          <input type="checkbox" id="flipCheckbox" checked />
+          <label for="flipCheckbox" style="margin:0; font-weight:500;">Καθρέφτης εικόνας (ίδιο με το Teachable Machine)</label>
+        </div>
+
+        <div class="row" style="margin-top: 10px;">
+          <div>
+            <label for="thresholdInput">Κατώφλι (%):</label>
+            <input type="number" id="thresholdInput" value="85" min="50" max="99" />
+          </div>
+          <div>
+            <label for="cooldownInput">Αναμονή / Cooldown (δευτ.):</label>
+            <input type="number" id="cooldownInput" value="2.5" min="0.5" max="10" step="0.5" />
+          </div>
+        </div>
+
+        <label for="emptyClassInput">Όνομα κλάσης αδράνειας (άδειο φόντο):</label>
+        <input type="text" id="emptyClassInput" value="Empty" />
+
+        <div class="row" style="margin-top: 16px;">
+          <button id="startAiBtn" class="success">Έναρξη Κάμερας & AI</button>
+          <button id="stopAiBtn" class="danger" disabled>Διακοπή</button>
+        </div>
+      </div>
+
+      <!-- Δεξιά στήλη: Ζωντανή Εικόνα, Προβλέψεις & Log -->
+      <div class="card">
+        <h2>3. Ζωντανή Αναγνώριση (1:1 Κάδρο)</h2>
+        <div class="camera-box">
+          <video id="rawVideo" autoplay playsinline muted></video>
+          <canvas id="previewCanvas" width="224" height="224"></canvas>
+        </div>
+
+        <div id="statePanel" class="status-panel">Αναμονή εκκίνησης...</div>
+
+        <div id="barsContainer" class="bars"></div>
+
+        <label style="margin-top: 14px;">Ιστορικό αποστολής USB (115200 baud):</label>
+        <div id="logBox" class="log-box"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Στοιχεία DOM
+    const connectBtn = document.getElementById("connectBtn");
+    const disconnectBtn = document.getElementById("disconnectBtn");
+    const serialBadge = document.getElementById("serialBadge");
+    const manualCmd = document.getElementById("manualCmd");
+    const manualSendBtn = document.getElementById("manualSendBtn");
+
+    const modelUrlInput = document.getElementById("modelUrl");
+    const cameraSelect = document.getElementById("cameraSelect");
+    const refreshCamBtn = document.getElementById("refreshCamBtn");
+    const flipCheckbox = document.getElementById("flipCheckbox");
+    const thresholdInput = document.getElementById("thresholdInput");
+    const cooldownInput = document.getElementById("cooldownInput");
+    const emptyClassInput = document.getElementById("emptyClassInput");
+
+    const startAiBtn = document.getElementById("startAiBtn");
+    const stopAiBtn = document.getElementById("stopAiBtn");
+    const rawVideo = document.getElementById("rawVideo");
+    const previewCanvas = document.getElementById("previewCanvas");
+    const ctx = previewCanvas.getContext("2d");
+    const statePanel = document.getElementById("statePanel");
+    const barsContainer = document.getElementById("barsContainer");
+    const logBox = document.getElementById("logBox");
+
+    // Κατάσταση WebSerial
+    let port = null;
+    let writer = null;
+    const textEncoder = new TextEncoder();
+
+    // Κατάσταση AI & Κάμερας
+    let model = null;
+    let mediaStream = null;
+    let isRunning = false;
+    let rafId = null;
+
+    // Φίλτρο σταθερότητας & Cooldown
+    const STABILITY_MS = 700; // 0.7s σταθερή αναγνώριση πριν την εντολή
+    let candidateClass = null;
+    let candidateStart = 0;
+    let cooldownUntil = 0;
+    let lastSentClass = null;
+
+    function addLog(msg) {
+      const time = new Date().toLocaleTimeString("el-GR");
+      const line = document.createElement("div");
+      line.textContent = `[${time}] ${msg}`;
+      logBox.appendChild(line);
+      logBox.scrollTop = logBox.scrollHeight;
+    }
+
+    // Έλεγχος υποστήριξης WebSerial
+    if (!("serial" in navigator)) {
+      serialBadge.textContent = "Μη συμβατός browser (άνοιξε σε Chrome ή Edge)";
+      serialBadge.className = "badge err";
+      connectBtn.disabled = true;
+      addLog("ΣΦΑΛΜΑ: Ο browser δεν υποστηρίζει WebSerial API.");
+    }
+
+    // --- 1. Σύνδεση WebSerial (micro:bit) ---
+    connectBtn.addEventListener("click", async () => {
+      try {
+        port = await navigator.serial.requestPort();
+        await port.open({ baudRate: 115200 });
+        writer = port.writable.getWriter();
+
+        serialBadge.textContent = "Συνδεδεμένο (115200 baud)";
+        serialBadge.className = "badge ok";
+        connectBtn.disabled = true;
+        disconnectBtn.disabled = false;
+        manualSendBtn.disabled = false;
+        addLog("USB: Επιτυχής σύνδεση με το micro:bit.");
+      } catch (err) {
+        addLog("ΣΦΑΛΜΑ USB: " + err.message + " (Έλεγξε αν είναι κλειστό το MakeCode!)");
+        serialBadge.textContent = "Αποτυχία σύνδεσης — κλείσε το MakeCode";
+        serialBadge.className = "badge err";
+      }
+    });
+
+    disconnectBtn.addEventListener("click", async () => {
+      await closeSerial();
+    });
+
+    async function closeSerial() {
+      try {
+        if (writer) {
+          writer.releaseLock();
+          writer = null;
+        }
+        if (port) {
+          await port.close();
+          port = null;
+        }
+      } catch (err) {
+        addLog("Σφάλμα αποσύνδεσης: " + err.message);
+      } finally {
+        serialBadge.textContent = "Αποσυνδεδεμένο";
+        serialBadge.className = "badge";
+        connectBtn.disabled = false;
+        disconnectBtn.disabled = true;
+        manualSendBtn.disabled = true;
+        addLog("USB: Αποσύνδεση.");
+      }
+    }
+
+    async function sendSerial(command) {
+      if (!writer) return;
+      try {
+        await writer.write(textEncoder.encode(command + "\n"));
+        addLog(`→ Εστάλη στο micro:bit: "${command}"`);
+      } catch (err) {
+        addLog("ΣΦΑΛΜΑ αποστολής USB: " + err.message);
+        await closeSerial();
+      }
+    }
+
+    manualSendBtn.addEventListener("click", async () => {
+      const cmd = manualCmd.value.trim();
+      if (cmd) {
+        await sendSerial(cmd);
+      }
+    });
+
+    // --- 2. Εντοπισμός & Επιλογή Κάμερας ---
+    async function populateCameras(requestPermission = false) {
+      try {
+        if (requestPermission) {
+          const tempStream = await navigator.mediaDevices.getUserMedia({ video: true });
+          tempStream.getTracks().forEach(t => t.stop());
+        }
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const videoDevices = devices.filter(d => d.kind === "videoinput");
+        const previousVal = cameraSelect.value;
+
+        cameraSelect.innerHTML = "";
+        if (videoDevices.length === 0) {
+          cameraSelect.innerHTML = '<option value="">Δεν βρέθηκε κάμερα</option>';
+          return;
+        }
+
+        let c270Id = null;
+        videoDevices.forEach((dev, idx) => {
+          const opt = document.createElement("option");
+          opt.value = dev.deviceId;
+          opt.textContent = dev.label || `Κάμερα ${idx + 1}`;
+          if (opt.textContent.toLowerCase().includes("c270") || opt.textContent.toLowerCase().includes("logitech")) {
+            c270Id = dev.deviceId;
+          }
+          cameraSelect.appendChild(opt);
+        });
+
+        if (previousVal && videoDevices.some(d => d.deviceId === previousVal)) {
+          cameraSelect.value = previousVal;
+        } else if (c270Id) {
+          cameraSelect.value = c270Id;
+          addLog("Κάμερα: Εντοπίστηκε και επιλέχθηκε αυτόματα η Logitech C270.");
+        }
+      } catch (err) {
+        addLog("ΣΦΑΛΜΑ κάμερας: " + err.message);
+      }
+    }
+
+    refreshCamBtn.addEventListener("click", () => populateCameras(true));
+
+    cameraSelect.addEventListener("change", async () => {
+      if (isRunning) {
+        await startCameraStream(cameraSelect.value);
+      }
+    });
+
+    async function startCameraStream(deviceId) {
+      if (mediaStream) {
+        mediaStream.getTracks().forEach(t => t.stop());
+      }
+      const constraints = {
+        video: deviceId
+          ? { deviceId: { exact: deviceId }, width: { ideal: 640 }, height: { ideal: 480 } }
+          : { width: { ideal: 640 }, height: { ideal: 480 } },
+        audio: false
+      };
+      mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
+      rawVideo.srcObject = mediaStream;
+      await rawVideo.play();
+    }
+
+    // --- 3. Έναρξη / Διακοπή AI ---
+    startAiBtn.addEventListener("click", async () => {
+      let url = modelUrlInput.value.trim();
+      if (!url) {
+        alert("Επικόλλησε πρώτα το URL του μοντέλου από το Teachable Machine.");
+        return;
+      }
+      if (!url.endsWith("/")) url += "/";
+
+      startAiBtn.disabled = true;
+      statePanel.textContent = "Φόρτωση μοντέλου AI και κάμερας...";
+
+      try {
+        model = await tmImage.load(url + "model.json", url + "metadata.json");
+        buildPredictionBars(model.getClassLabels());
+
+        await startCameraStream(cameraSelect.value);
+        await populateCameras(false); // Ενημέρωση ονομάτων καμερών τώρα που δόθηκε άδεια
+
+        isRunning = true;
+        candidateClass = null;
+        cooldownUntil = 0;
+        lastSentClass = null;
+        stopAiBtn.disabled = false;
+        addLog("AI: Το μοντέλο φορτώθηκε επιτυχώς (" + model.getClassLabels().join(", ") + ").");
+        predictLoop();
+      } catch (err) {
+        addLog("ΣΦΑΛΜΑ εκκίνησης AI/Κάμερας: " + err.message);
+        statePanel.textContent = "Σφάλμα φόρτωσης — έλεγξε το URL ή την κάμερα.";
+        startAiBtn.disabled = false;
+      }
+    });
+
+    stopAiBtn.addEventListener("click", () => {
+      isRunning = false;
+      if (rafId) cancelAnimationFrame(rafId);
+      if (mediaStream) {
+        mediaStream.getTracks().forEach(t => t.stop());
+        mediaStream = null;
+      }
+      ctx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
+      statePanel.textContent = "Η αναγνώριση σταμάτησε.";
+      startAiBtn.disabled = false;
+      stopAiBtn.disabled = true;
+      addLog("AI: Διακοπή λειτουργίας.");
+    });
+
+    function buildPredictionBars(labels) {
+      barsContainer.innerHTML = "";
+      labels.forEach((label, i) => {
+        const item = document.createElement("div");
+        item.className = "bar-item";
+        item.innerHTML = `
+          <div class="bar-head">
+            <span>${label}</span>
+            <span id="pct-${i}">0%</span>
+          </div>
+          <div class="bar-track">
+            <div id="bar-${i}" class="bar-fill"></div>
+          </div>
+        `;
+        barsContainer.appendChild(item);
+      });
+    }
+
+    function drawSquareFrame() {
+      const vw = rawVideo.videoWidth;
+      const vh = rawVideo.videoHeight;
+      if (!vw || !vh) return false;
+
+      const size = Math.min(vw, vh);
+      const sx = (vw - size) / 2;
+      const sy = (vh - size) / 2;
+
+      ctx.save();
+      ctx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
+      if (flipCheckbox.checked) {
+        ctx.translate(previewCanvas.width, 0);
+        ctx.scale(-1, 1);
+      }
+      ctx.drawImage(rawVideo, sx, sy, size, size, 0, 0, previewCanvas.width, previewCanvas.height);
+      ctx.restore();
+      return true;
+    }
+
+    async function predictLoop() {
+      if (!isRunning) return;
+
+      if (rawVideo.readyState >= 2 && drawSquareFrame()) {
+        const predictions = await model.predict(previewCanvas);
+        const threshold = (parseFloat(thresholdInput.value) || 85) / 100;
+        const cooldownMs = (parseFloat(cooldownInput.value) || 2.5) * 1000;
+        const emptyName = (emptyClassInput.value || "Empty").trim().toLowerCase();
+
+        let best = predictions[0];
+        predictions.forEach((p, i) => {
+          const pct = Math.round(p.probability * 100);
+          document.getElementById(`pct-${i}`).textContent = pct + "%";
+          const fill = document.getElementById(`bar-${i}`);
+          fill.style.width = pct + "%";
+          fill.classList.toggle("active", p.probability >= threshold);
+          if (p.probability > best.probability) best = p;
+        });
+
+        const now = performance.now();
+
+        if (now < cooldownUntil) {
+          const rem = ((cooldownUntil - now) / 1000).toFixed(1);
+          statePanel.textContent = `Κίνηση πλατφόρμας... αναμονή ${rem} δευτ.`;
+          candidateClass = null;
+        } else if (best.probability >= threshold) {
+          const isEmpty = best.className.trim().toLowerCase() === emptyName;
+
+          if (isEmpty) {
+            candidateClass = null;
+            statePanel.textContent = `Έτοιμο — Άδειο φόντο (${best.className})`;
+            if (lastSentClass !== best.className) {
+              lastSentClass = best.className;
+              await sendSerial(best.className);
+            }
+          } else {
+            if (candidateClass === best.className) {
+              const held = now - candidateStart;
+              if (held >= STABILITY_MS) {
+                lastSentClass = best.className;
+                cooldownUntil = now + cooldownMs;
+                candidateClass = null;
+                statePanel.textContent = `Διαλογή: ${best.className} (${Math.round(best.probability * 100)}%)`;
+                await sendSerial(best.className);
+              } else {
+                statePanel.textContent = `Επιβεβαίωση: ${best.className}...`;
+              }
+            } else {
+              candidateClass = best.className;
+              candidateStart = now;
+              statePanel.textContent = `Εντοπισμός: ${best.className}...`;
+            }
+          }
+        } else {
+          candidateClass = null;
+          statePanel.textContent = `Αβέβαιη πρόβλεψη (< ${Math.round(threshold * 100)}%)`;
+        }
+      }
+
+      rafId = requestAnimationFrame(predictLoop);
+    }
+
+    // Αυτόματος έλεγχος διαθέσιμων καμερών κατά το άνοιγμα
+    if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
+      populateCameras(false);
+    }
+  </script>
+</body>
+</html>
